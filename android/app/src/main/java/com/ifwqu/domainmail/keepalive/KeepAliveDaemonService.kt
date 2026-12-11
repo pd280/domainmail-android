@@ -77,8 +77,12 @@ class KeepAliveDaemonService : Service() {
         if (bound || rebinding) return
         if (!KeepAlive.isEnabled(this)) return
         val intent = Intent(this, KeepAliveService::class.java)
+        // BIND_AUTO_CREATE  对方进程不在时由系统创建（这是"拉活"的真正来源）
+        // BIND_ABOVE_CLIENT 让被绑服务的优先级高于客户端自己（借鉴 KeepAlivePerfect 的做法）
+        // BIND_IMPORTANT    对用户重要的绑定，LMK 更晚动手
+        val flags = Context.BIND_AUTO_CREATE or Context.BIND_ABOVE_CLIENT or Context.BIND_IMPORTANT
         bound = try {
-            bindService(intent, mainConnection, Context.BIND_AUTO_CREATE)
+            bindService(intent, mainConnection, flags)
         } catch (_: Throwable) {
             false
         }

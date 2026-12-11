@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ fun KeepAliveCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val palette = dm()
     var status by remember { mutableStateOf(KeepAlive.status(ctx)) }
+    var silentAudio by remember { mutableStateOf(KeepAlive.silentAudioEnabled(ctx)) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -123,6 +125,15 @@ fun KeepAliveCard(modifier: Modifier = Modifier) {
 
             Spacer(Modifier.height(6.dp))
             DmSectionTitle("兜底链路")
+            SwitchRow(
+                title = "静音防冻结",
+                detail = "息屏时循环播放 0 音量音频；正在播放的进程不会被 MIUI 省电策略冻结（略耗电）",
+                checked = silentAudio,
+                onCheckedChange = {
+                    silentAudio = it
+                    KeepAlive.setSilentAudio(ctx, it)
+                }
+            )
             CapRow(
                 title = "精确闹钟",
                 detail = "每 15 分钟自我校准一次；没有它节奏会漂移，但仍会唤醒",
@@ -216,5 +227,27 @@ private fun CapRow(
                 )
             }
         }
+    }
+}
+
+/** 带开关的一行（用于"静音防冻结"这种纯本地开关）。 */
+@Composable
+private fun SwitchRow(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = dm()
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.ink)
+            Text(detail, fontSize = 11.sp, color = palette.muted, lineHeight = 15.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

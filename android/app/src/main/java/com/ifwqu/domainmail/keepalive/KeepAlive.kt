@@ -53,6 +53,7 @@ object KeepAlive {
 
     private const val PREFS = "dm_keepalive"
     private const val KEY_STARTS = "starts"
+    private const val KEY_SILENT_AUDIO = "silent_audio"
 
     /** 主服务当前是否处于前台状态（由服务自己维护，避免依赖被废弃的 getRunningServices）。 */
     @Volatile
@@ -75,6 +76,22 @@ object KeepAlive {
     fun isEnabled(context: Context): Boolean = !offMarker(context).exists()
 
     fun startCount(context: Context): Int = prefs(context).getInt(KEY_STARTS, 0)
+
+    /**
+     * 静音防冻结：息屏时循环播放一段 0 音量的音频。
+     *
+     * 这是 KeepAlivePerfect 里唯一值得学的技巧 —— 有活跃音频输出的进程会被系统标成
+     * "正在播放"，MIUI 的省电策略不会把它当 cached 应用冻结。代价是有轻微 CPU 唤醒和耗电，
+     * 所以做成开关，默认开（这一档是"极限"模式），不想要可以在设置页关掉。
+     */
+    fun silentAudioEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SILENT_AUDIO, true)
+
+    fun setSilentAudio(context: Context, enabled: Boolean) {
+        val ctx = context.applicationContext
+        prefs(ctx).edit().putBoolean(KEY_SILENT_AUDIO, enabled).apply()
+        // 让主服务重新读一次开关（stop 时立即释放 MediaPlayer）
+        if (isServiceRunning(ctx)) startForegroundService(ctx)
+    }
 
     /** 幂等启动：前台服务 + 守护进程 + 周期任务 + 精确闹钟，四路一起拉起。 */
     fun start(context: Context) {

@@ -1,12 +1,19 @@
 package com.ifwqu.domainmail.keepalive
 
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.MediaPlayer
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.ifwqu.domainmail.R
 
 /**
  * 主通道：前台服务（foregroundServiceType=specialUse）。
@@ -21,6 +28,8 @@ class KeepAliveService : Service() {
     // 必须是真实 Binder：返回 null 时系统走 onNullBinding，守护进程永远收不到
     // onServiceDisconnected，双进程互拉就失效了。
     private val binder = Binder()
+    private var silentPlayer: MediaPlayer? = null
+    private var screenReceiver: BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -33,6 +42,8 @@ class KeepAliveService : Service() {
             startService(Intent(this, KeepAliveDaemonService::class.java))
         } catch (_: Throwable) {
         }
+
+        syncSilentAudio()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -43,6 +54,7 @@ class KeepAliveService : Service() {
         }
 
         if (!KeepAlive.foreground) enterForeground()
+        syncSilentAudio()
         KeepAlive.scheduleAlarm(this)
         KeepAlive.scheduleJob(this)
         return START_STICKY
@@ -66,11 +78,89 @@ class KeepAliveService : Service() {
     override fun onDestroy() {
         KeepAlive.processAlive = false
         KeepAlive.foreground = false
+        stopSilentAudio()
         if (KeepAlive.isEnabled(this)) {
             KeepAlive.scheduleAlarm(this)
             KeepAlive.scheduleJob(this)
         }
         super.onDestroy()
+    }
+
+    // ------------------------------------------------------------- 静音防冻结
+
+    /**
+     * 息屏时循环播放 0 音量音频：系统会把这个进程标成"正在播放"，MIUI 的省电策略不会冻结它。
+     * 亮屏立刻暂停，避免白白唤醒 CPU。开关在设置页，默认开。
+     */
+    private fun syncSilentAudio() {
+        if (!KeepAlive.silentAudioEnabled(this)) {
+            stopSilentAudio()
+            return
+        }
+        if (screenReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_OFF -> playSilent()
+                        Intent.ACTION_SCREEN_ON -> pauseSilent()
+                    }
+                }
+            }
+            screenReceiver = receiver
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    receiver,
+                    IntentFilter().apply {
+                        addAction(Intent.ACTION_SCREEN_OFF)
+                        addAction(Intent.ACTION_SCREEN_ON)
+                    },
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+            } catch (_: Throwable) {
+            }
+        }
+        val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (power?.isInteractive == false) playSilent() else pauseSilent()
+    }
+
+    private fun playSilent() {
+        if (!KeepAlive.silentAudioEnabled(this)) return
+        try {
+            if (silentPlayer == null) {
+                silentPlayer = MediaPlayer.create(this, R.raw.keepalive_silence)?.apply {
+                    setVolume(0f, 0f)
+                    isLooping = true
+                }
+            }
+            val player = silentPlayer ?: return
+            if (!player.isPlaying) player.start()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun pauseSilent() {
+        try {
+            val player = silentPlayer ?: return
+            if (player.isPlaying) player.pause()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun stopSilentAudio() {
+        try {
+            silentPlayer?.let {
+                if (it.isPlaying) it.pause()
+                it.release()
+            }
+        } catch (_: Throwable) {
+        }
+        silentPlayer = null
+        try {
+            screenReceiver?.let { unregisterReceiver(it) }
+        } catch (_: Throwable) {
+        }
+        screenReceiver = null
     }
 
     private fun enterForeground() {
