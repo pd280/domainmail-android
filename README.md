@@ -58,6 +58,7 @@ Android 平台规定必须有一个 `Activity` 才能有窗口，所以不可能
 ├── cli/src/main.rs                # 桌面 CLI
 ├── android/
 │   ├── build.gradle.kts / settings.gradle.kts / gradle.properties
+│   ├── KEEPALIVE.md                # 小米 / HyperOS 后台保活模块（前台服务 / 双进程 / Job / 闹钟 / 无障碍）
 │   └── app/
 │       ├── build.gradle.kts       # 签名回落逻辑
 │       └── src/main/

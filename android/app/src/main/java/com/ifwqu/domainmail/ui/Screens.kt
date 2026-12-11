@@ -117,6 +117,7 @@ import com.ifwqu.domainmail.Screen
 import com.ifwqu.domainmail.folderLabel
 import com.ifwqu.domainmail.formatDate
 import com.ifwqu.domainmail.formatDateFull
+import com.ifwqu.domainmail.keepalive.KeepAliveCard
 import com.ifwqu.domainmail.long
 import com.ifwqu.domainmail.obj
 import com.ifwqu.domainmail.str
@@ -1331,6 +1332,9 @@ private fun SettingsScreen(state: MailState) {
     ) {
         Text("设置", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.ink)
         Spacer(Modifier.height(16.dp))
+
+        KeepAliveCard()
+        Spacer(Modifier.height(12.dp))
 
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

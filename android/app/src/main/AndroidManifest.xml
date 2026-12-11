@@ -4,6 +4,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- 保活模块所需的权限，逐条都在 KEEPALIVE.md 里写了用途和取舍 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Android 14 起前台服务必须声明具体类型权限，我们用的是 specialUse -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 电池优化白名单：MIUI 不放开这项，锁屏 5 分钟就会被冻结 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 精确闹钟用于 15 分钟一次的自校准；没有它也能跑，只是节奏会漂移 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -34,5 +46,77 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- ======================= 保活模块 ======================= -->
+
+        <!-- 主通道：前台服务。specialUse 而不是 dataSync：
+             Android 15 给 dataSync 加了「每 24 小时最多 6 小时」的累计上限，
+             并且禁止从 BOOT_COMPLETED 启动 dataSync 类型的前台服务。 -->
+        <service
+            android:name=".keepalive.KeepAliveService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Self-hosted mail client keepalive: holds the delivery channel so new mail arrives without the app being open" />
+        </service>
+
+        <!-- 守护进程：持有一个到主服务的绑定，主服务一死就把它 bind 回来 -->
+        <service
+            android:name=".keepalive.KeepAliveDaemonService"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":daemon"
+            android:stopWithTask="false" />
+
+        <!-- 系统级兜底：JobScheduler 到期会把 :daemon 进程拉起来执行 -->
+        <service
+            android:name=".keepalive.KeepAliveJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":daemon" />
+
+        <!-- 无障碍服务：系统负责重建，进程被清理后的最后一道复活链路 -->
+        <service
+            android:name=".keepalive.KeepAliveAccessibility"
+            android:exported="true"
+            android:label="@string/keepalive_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/keepalive_accessibility" />
+        </service>
+
+        <!-- 设备管理员：让「强行停止」按钮失效 -->
+        <receiver
+            android:name=".keepalive.KeepAliveDeviceAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/keepalive_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 外部事件：开机 / 覆盖安装 / 插入电源 / 精确闹钟 / 通知上的关闭按钮 -->
+        <receiver
+            android:name=".keepalive.KeepAliveReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="com.ifwqu.domainmail.keepalive.ALARM" />
+                <action android:name="com.ifwqu.domainmail.keepalive.STOP" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

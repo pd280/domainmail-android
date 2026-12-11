@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hy4email</string>
+
+    <!-- 保活模块：无障碍服务在系统设置页里显示的名称与说明 -->
+    <string name="keepalive_accessibility_label">Hy4email 后台守护</string>
+    <string name="keepalive_accessibility_summary">仅用于让系统在进程被清理后重新拉起应用</string>
+    <string name="keepalive_accessibility_desc">本服务不读取屏幕内容、不模拟点击、不拦截输入。它只作为系统侧的后台锚点：Hy4email 的进程被清理后，由系统重新绑定本服务，从而恢复收信通道常驻。</string>
 </resources>
