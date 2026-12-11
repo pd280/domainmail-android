@@ -75,10 +75,15 @@ class KeepAliveService : Service() {
 
     private fun enterForeground() {
         val notification = KeepAlive.buildNotification(this)
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        } else {
-            0
+        // 类型必须与 AndroidManifest 里声明的 "dataSync|specialUse" 匹配：
+        // API 33 及以下不认识 specialUse（Android 14 才引入），走 dataSync 才是这个 ROM 上的正确类型；
+        // API 34+ 反过来，dataSync 在 Android 15 上有 6 小时上限。
+        val type = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            else -> 0
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

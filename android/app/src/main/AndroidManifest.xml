@@ -7,8 +7,11 @@
     <!-- 保活模块所需的权限，逐条都在 KEEPALIVE.md 里写了用途和取舍 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- Android 14 起前台服务必须声明具体类型权限，我们用的是 specialUse -->
+    <!-- Android 14 起前台服务必须声明具体类型权限。这里双类型声明：
+         API 29~33（比如这台 MIUI 14 / Android 13）走 dataSync，API 34+ 走 specialUse，
+         因为 Android 15 对 dataSync 有 24h 内 6h 上限、且禁止开机广播启动。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 电池优化白名单：MIUI 不放开这项，锁屏 5 分钟就会被冻结 -->
@@ -49,14 +52,15 @@
 
         <!-- ======================= 保活模块 ======================= -->
 
-        <!-- 主通道：前台服务。specialUse 而不是 dataSync：
+        <!-- 主通道：前台服务。双类型声明，运行时按 API 版本二选一（见 KeepAliveService）：
+             API 29~33 → dataSync；API 34+ → specialUse。
              Android 15 给 dataSync 加了「每 24 小时最多 6 小时」的累计上限，
-             并且禁止从 BOOT_COMPLETED 启动 dataSync 类型的前台服务。 -->
+             并且禁止从 BOOT_COMPLETED 启动 dataSync 类型的前台服务，所以高版本必须走 specialUse。 -->
         <service
             android:name=".keepalive.KeepAliveService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse"
+            android:foregroundServiceType="dataSync|specialUse"
             android:stopWithTask="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

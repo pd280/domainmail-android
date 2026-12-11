@@ -24,23 +24,56 @@ Android 8 以后没有"绝对不被杀"这回事，MIUI/HyperOS 又是国产 ROM
 
 ---
 
-## 为什么用 `specialUse` 而不是 `dataSync`
+## 前台服务类型：双声明，按版本二选一
 
 Android 15（targetSdk 35）给 `dataSync` 类型的前台服务加了两条硬限制：
 
 1. 每 24 小时累计最多运行 6 小时；
 2. **禁止**从 `BOOT_COMPLETED` 接收器启动 `dataSync` 前台服务。
 
-对一个需要长时间常驻的邮件客户端来说这两条都是致命的。`specialUse` 不受限制，
-代价是上架 Google Play 需要在控制台填用途说明 —— 本项目侧载分发（Actions 出 APK），不受影响。
-
-`AndroidManifest.xml` 里对应的是：
+但 `specialUse` 是 Android 14（API 34）才引入的枚举值，跑在 Android 13 上属于未知类型。
+所以 manifest 里双声明、运行时按 API 版本挑：
 
 ```xml
-android:foregroundServiceType="specialUse"
+android:foregroundServiceType="dataSync|specialUse"
 <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
           android:value="Self-hosted mail client keepalive: ..." />
 ```
+
+| 系统版本 | 实际使用的类型 | 原因 |
+|---|---|---|
+| Android 10 ~ 13（本机 MIUI 14 / Android 13） | `dataSync` | 这个区间没有 6 小时限制，dataSync 语义正确 |
+| Android 14+ | `specialUse` | 躲开 6 小时上限与开机启动禁令 |
+
+`KeepAliveService.enterForeground()` 里的 `when` 就是这张表。
+
+---
+
+## 真机验证记录（Redmi Note 10 · MIUI 14.0.2 · Android 13）
+
+用 adb 在这台机器上逐项核对过，不是纸面推演：
+
+| 检查项 | 结果 |
+|---|---|
+| 设备 | `camellia` / `M2103K19C` / Redmi Note 10 / MIUI `V140` / Android 13 (SDK 33) |
+| 自启动页 `com.miui.securitycenter/...autostart.AutoStartManagementActivity` | **存在**，`am start` 返回 `Status: ok` |
+| 省电策略页 `com.miui.powerkeeper/.ui.HiddenAppsConfigActivity` | **存在**，带 `package_name`/`package_label` 启动 `Status: ok` |
+| 后台弹出界面 `...permcenter.permissions.PermissionsEditorActivity` | **存在** |
+| Doze 白名单 | 已用 `adb shell dumpsys deviceidle whitelist +com.ifwqu.domainmail` 写入 |
+| 已装版本 | v0.3.0 / versionCode 2 / targetSdk 35，可覆盖安装 |
+
+对应的 adb 命令（换机器也能复用）：
+
+```bash
+adb shell dumpsys package com.miui.securitycenter | grep -i autostart
+adb shell dumpsys package com.miui.powerkeeper   | grep -i HiddenApps
+adb shell am start -W -n com.miui.powerkeeper/.ui.HiddenAppsConfigActivity \
+  --es package_name com.ifwqu.domainmail --es package_label Hy4email
+adb shell dumpsys deviceidle whitelist +com.ifwqu.domainmail
+```
+
+注意 `dumpsys deviceidle whitelist` 只能解决"忽略电池优化"这一项，
+MIUI 自己的「省电策略」和「自启动」是另一套 powerkeeper 配置，adb 改不了，必须用户手点。
 
 ---
 

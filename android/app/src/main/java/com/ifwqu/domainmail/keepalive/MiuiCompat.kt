@@ -47,18 +47,29 @@ object MiuiCompat {
             SysProps.get("ro.mi.os.version.name").isNotEmpty()
     }
 
-    /** 例如 "Xiaomi · HyperOS 2.0.7 · Android 15"，设置页直接显示，省得用户自己找机型。 */
+    /** 例如 "Redmi · MIUI 14.0 · Android 13"，设置页直接显示，省得用户自己找机型。 */
     fun romLabel(): String {
         val maker = Build.MANUFACTURER.orEmpty().ifBlank { Build.BRAND.orEmpty() }
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
         val hyperOs = SysProps.get("ro.mi.os.version.name")
         val miui = SysProps.get("ro.miui.ui.version.name")
         val osName = when {
-            hyperOs.isNotEmpty() -> "HyperOS $hyperOs"
-            miui.isNotEmpty() -> "MIUI $miui"
+            hyperOs.isNotEmpty() -> "HyperOS ${prettyVersion(hyperOs)}"
+            miui.isNotEmpty() -> "MIUI ${prettyVersion(miui)}"
             else -> "Android ${Build.VERSION.RELEASE}"
         }
-        return "$maker · $osName"
+        return "$maker · $osName · Android ${Build.VERSION.RELEASE}"
+    }
+
+    /**
+     * MIUI 的版本号是压扁的数字：V140 表示 14.0，V125 表示 12.5，V14 表示 14。
+     * 直接显示 "MIUI V140" 用户看不懂，所以拆回常规版本号。
+     */
+    private fun prettyVersion(raw: String): String {
+        val digits = raw.trim().removePrefix("V").removePrefix("v")
+        if (digits.length < 2 || digits.any { !it.isDigit() }) return raw.trim()
+        // V14 → 14；V140 → 14.0；V125 → 12.5（主版本两位，第三位是次版本）
+        return if (digits.length == 2) digits else "${digits.substring(0, 2)}.${digits.substring(2)}"
     }
 
     /**
